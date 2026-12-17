@@ -1,10 +1,14 @@
 ﻿using System;
 using Monocle;
+using System.Linq;
+using Microsoft.Xna.Framework;
 
 namespace Celeste.Mod.ReZeroEffect;
 
 public class ReZeroEffectModule : EverestModule
 {
+    private static bool diedWithGolden = false;
+
     public static ReZeroEffectModule Instance { get; private set; }
 
     public override Type SettingsType => typeof(ReZeroEffectModuleSettings);
@@ -30,14 +34,35 @@ public class ReZeroEffectModule : EverestModule
 
     public override void Load() {
         On.Celeste.Player.Added += OnPlayerAdded;
+        On.Celeste.Player.Die += OnPlayerDie;
     }
 
     public override void Unload() {
         On.Celeste.Player.Added -= OnPlayerAdded;
+        On.Celeste.Player.Die -= OnPlayerDie;
     }
 
-    private void OnPlayerAdded(On.Celeste.Player.orig_Added orig, Player self, Scene scene) {
+    private static PlayerDeadBody OnPlayerDie(On.Celeste.Player.orig_Die orig, Player self, Vector2 direction, bool evenIfInvincible, bool registerDeathInStats) {
+        bool hadGolden = self.Leader.Followers.Any(f => 
+            f.Entity is Strawberry strawb && strawb.Golden && !strawb.Winged
+        );
+
+        PlayerDeadBody body = orig(self, direction, evenIfInvincible, registerDeathInStats);
+
+        if (body != null) {
+            diedWithGolden = hadGolden;
+        }
+
+        return body;
+    }
+
+    private static void OnPlayerAdded(On.Celeste.Player.orig_Added orig, Player self, Scene scene) {
         orig(self, scene);
-        Audio.Play("event:/deg00se_rezeroeffect_death", self.Position);
+
+        if (diedWithGolden) {
+            Audio.Play("event:/deg00se_rezeroeffect_death_berry", self.Position);
+        } else {
+            Audio.Play("event:/deg00se_rezeroeffect_death", self.Position);
+        }
     }
 }
